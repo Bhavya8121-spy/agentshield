@@ -1,3 +1,0 @@
-# Optional: needed only to call a hosted OCI Generative AI model.
--r requirements-demo.txt
-oci>=2.120,<3
