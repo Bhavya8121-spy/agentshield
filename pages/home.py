@@ -1,6 +1,6 @@
 import streamlit as st
 
-st.title("🛡️ AgentShield")
+st.title("AgentShield")
 st.subheader("Deterministic Firewall for AI Agents")
 
 st.write(

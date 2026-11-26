@@ -7,7 +7,7 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / 'results'
-st.set_page_config(page_title='AgentShield | Trust, verified', page_icon='🛡️', layout='wide', initial_sidebar_state='collapsed')
+st.set_page_config(page_title='AgentShield | Trust, verified', page_icon=':material/shield:', layout='wide', initial_sidebar_state='collapsed')
 st.markdown('''<style>
 .block-container {max-width: 1120px; padding-top: 2rem; padding-bottom: 4rem}
 h1,h2,h3 {letter-spacing: -.035em}

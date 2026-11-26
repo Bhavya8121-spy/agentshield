@@ -10,17 +10,22 @@ from agents.planners import PROFILES
 from paste_check import check_pasted_proposal
 from product_server import check_action
 
-st.set_page_config(page_title="AgentShield", page_icon="🛡️", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="AgentShield", page_icon=":material/shield:", layout="wide", initial_sidebar_state="collapsed")
 st.markdown("""<style>
 .block-container{padding:0!important;max-width:100%!important}
 [data-testid="stHeader"],[data-testid="stToolbar"],footer{display:none!important}
 iframe{border:0!important}
 </style>""", unsafe_allow_html=True)
 
-for key in ("AGENTSHIELD_LIVE","AGENTSHIELD_LIVE_PROVIDER","GEMINI_API_KEY",
-            "OCI_COMPARTMENT_OCID","OCI_GENAI_MODEL_ID","OCI_GENAI_ENDPOINT"):
-    if key in st.secrets:
-        os.environ[key] = str(st.secrets[key])
+# Secrets are optional: the demo runs without any. Reading st.secrets raises
+# when no secrets are configured, so treat that the same as "none set".
+try:
+    for key in ("AGENTSHIELD_LIVE","AGENTSHIELD_LIVE_PROVIDER","GEMINI_API_KEY",
+                "OCI_COMPARTMENT_OCID","OCI_GENAI_MODEL_ID","OCI_GENAI_ENDPOINT"):
+        if key in st.secrets:
+            os.environ[key] = str(st.secrets[key])
+except Exception:
+    pass
 
 home = components.declare_component("home", path=str(Path(__file__).parent / "streamlit_frontend"))
 
