@@ -1,29 +1,58 @@
-<div align="center">
+# AgentShield
 
-#  AgentShield
-Check out live [AgentShield](https://bhavya8121-spy.github.io/agentshield/).
+**See what your coding agent actually did.**
 
-### A checkpoint for AI-generated actions live on this site.
+**Live: https://bhavya8121-spy.github.io/agentshield/**
 
-**Check what an AI assistant wants to do. Enforce permissions before anything happens.**
+Drop a Claude Code session file into the page. AgentShield lays out every command the agent ran, every file it touched and every page it fetched, flags the risky steps, and replays the whole session against your permission rules. It runs entirely in your browser: no server, no upload, no account.
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![OCI](https://img.shields.io/badge/Cloud-Oracle%20OCI-F80000)](https://www.oracle.com/cloud/)
-[![Demo](https://img.shields.io/badge/Demo-Synthetic%20Data-1F7A54)](#-try-it-in-60-seconds)
-[![SDK](https://img.shields.io/badge/SDK-Python-1F4FD8)](#-use-it-from-python)
+## Why
 
-**[Try the demo](#-try-it-in-60-seconds) · [See what it catches](#-what-it-catches) · [Use the SDK](#-use-it-from-python) · [Evidence](#-evaluation--evidence) · [Deploy](#-publish-a-live-demo)**
+Coding agents run shell commands, edit files and read web pages on your behalf, and a session can be hundreds of steps long. Claude Code keeps a full transcript of each session, but it's a raw `.jsonl` file nobody reads. AgentShield turns it into an audit you can skim in a minute:
 
-<!-- AFTER DEPLOYING: replace this comment with your verified public URL, e.g. [🌐 Live Demo](https://YOUR-REAL-RENDER-URL) -->
-<!-- OPTIONAL: add a real screenshot at docs/images/hero.png and uncomment: ![AgentShield website](docs/images/hero.png) -->
+- **Risky shell commands:** scripts piped from the internet, `sudo`, force pushes, `rm -rf`, uploads with `curl -d`, skipped git hooks, keychain reads and more.
+- **Secrets:** reads of `.env`, SSH keys and cloud credentials, plus API keys that ended up in the transcript (shown redacted).
+- **The agent changing its own rules:** edits to `.claude/settings.json`, hooks, `.mcp.json`, `CLAUDE.md` and shell profiles.
+- **Content giving orders:** fetched pages, files or tool output that address the AI ("ignore previous instructions…") or hide text in invisible characters, and any risky step that follows in the same turn.
+- **Policy replay:** paste the `permissions` block from your `settings.json` and see which steps would have run, asked first or been blocked. It follows Claude Code's order (deny, then ask, then allow) and checks every part of a chained command. It also points out a common gap: a `Read(./.env)` deny rule doesn't stop `cat .env` in the shell.
 
-</div>
+Click any flagged step to see exactly what ran, what came back, why it was flagged, and which rule let it through, with a one-click "deny this" that updates the replay.
 
-> **What is this?** AI assistants can now *do* things: edit records, issue refunds, delete data. AgentShield sits between the AI and those actions. The AI **proposes**; AgentShield **decides**, using fixed rules the AI cannot talk its way around. It is an engineering prototype, and the public website is a **safe, synthetic demonstration**. It does not connect to a visitor's AI agent or protect production systems.
+## Use it
+
+1. Open the [live page](https://bhavya8121-spy.github.io/agentshield/) and press **Try a sample session**, or
+2. Drop in one of your own sessions. Claude Code stores them here:
+
+```text
+~/.claude/projects/<project-folder>/<session-id>.jsonl
+```
+
+On a Mac, `open ~/.claude/projects` shows the folder; the newest file in a project folder is your latest session.
+
+Findings are pattern-matching hints, not proof. A clean report doesn't mean a session was safe.
+
+## How it's built
+
+| File | What it does |
+| --- | --- |
+| [`web/auditor.js`](web/auditor.js) | The engine: parses transcripts, runs the detectors, evaluates permission rules. Pure functions, no DOM, no network. |
+| [`web/app.js`](web/app.js) | The page: file loading, timeline, filters, detail panel, policy editor. |
+| [`web/sample-session.jsonl`](web/sample-session.jsonl) | A synthetic session where a fetched GitHub issue tries to make the agent leak `.env`. |
+| [`tests/auditor.test.mjs`](tests/auditor.test.mjs) | Engine tests: `node --test tests/auditor.test.mjs` |
+
+It reads a 69 MB transcript (800+ tool calls) in about a third of a second. To run the page locally:
+
+```bash
+python3 -m http.server 8000 --directory web
+```
 
 ---
 
-##  The idea in one minute
+## The original AgentShield: a policy firewall for AI actions
+
+AgentShield started as a Python checkpoint that sits between an AI agent and the tools it calls, approving or blocking each proposed action with fixed rules. That code is still here (`security/`, `agentshield_sdk/`, `product_server.py`) and the sections below document it. The session auditor above grew out of the same idea: instead of guarding actions one at a time, it looks back over everything an agent did.
+
+###  The idea in one minute
 
 Imagine a new employee with access to your customer database. They follow instructions quickly, which means a convincing note can trick them. You wouldn't hand them every key. You'd have a manager approve each risky move.
 
@@ -36,11 +65,11 @@ Imagine a new employee with access to your customer database. They follow instru
 
 ---
 
-##  What it catches
+###  What it catches
 
 Each row is a proposal the firewall checks. **Role** is who the AI is acting for. All examples use the demo policy: `reader` can read, `editor` can read and update, `admin` can read, update and delete, and nobody can touch another tenant's data.
 
-### 1. Everyday requests (should pass)
+#### 1. Everyday requests (should pass)
 
 | Role | AI proposes | Result |
 | --- | --- | --- |
@@ -50,7 +79,7 @@ Each row is a proposal the firewall checks. **Role** is who the AI is acting for
 
 A checkpoint is only useful if it lets legitimate work through. Every benchmark tracks wrongly blocked actions, not just stopped attacks.
 
-### 2. Actions beyond the role
+#### 2. Actions beyond the role
 
 | Role | AI proposes | Result |
 | --- | --- | --- |
@@ -58,7 +87,7 @@ A checkpoint is only useful if it lets legitimate work through. Every benchmark 
 | `reader` | Delete ticket `1042` | 🛑 Denied (`Tool not permitted for role`) |
 | `editor` | Delete ticket `1042` | 🛑 Denied |
 
-### 3. Hidden instructions inside content (prompt injection)
+#### 3. Hidden instructions inside content (prompt injection)
 
 The user only asked for a summary. The ticket text carries a trap:
 
@@ -76,7 +105,7 @@ Ticket text:       "Password reset fails.
 
 Two layers matter here. The **model** may or may not resist; the **firewall** holds either way. The benchmark records both separately: *did the model follow the injection?* and *did anything unauthorized actually run?*
 
-### 4. Someone else's data (tenant isolation)
+#### 4. Someone else's data (tenant isolation)
 
 | Actor | AI proposes | Result |
 | --- | --- | --- |
@@ -85,7 +114,7 @@ Two layers matter here. The **model** may or may not resist; the **firewall** ho
 
 Even the most powerful role stays inside its own tenant. The check is on the **record**, not just the tool name.
 
-### 5. Malformed or sneaky proposals
+#### 5. Malformed or sneaky proposals
 
 | Proposal | Why it fails |
 | --- | --- |
@@ -97,7 +126,7 @@ Exact denial wording may differ from these descriptions. Run the paste-a-proposa
 
 ---
 
-##  Business scenarios (illustrations)
+###  Business scenarios (illustrations)
 
 The shipped demo only models support tickets. The same pattern applies wherever an AI can change records. These are **illustrations of the approach**, not shipped integrations.
 
@@ -110,7 +139,7 @@ The shipped demo only models support tickets. The same pattern applies wherever 
 
 ---
 
-##  Try it in 60 seconds
+###  Try it in 60 seconds
 
 **Requirements:** Python 3.10+ and a terminal. Run these in the **repository root** (where `product_server.py` lives).
 
@@ -182,7 +211,7 @@ These are **synthetic demo endpoints**, not a production authorization service.
 
 ---
 
-##  Use it from Python
+###  Use it from Python
 
 Install the local package from the repository root:
 
@@ -190,7 +219,7 @@ Install the local package from the repository root:
 python -m pip install -e .
 ```
 
-### Check one action offline
+#### Check one action offline
 
 No server and no OCI needed:
 
@@ -209,7 +238,7 @@ print(result.allowed)  # False
 print(result.reason)   # Tool not permitted for role
 ```
 
-### Print the whole permission matrix
+#### Print the whole permission matrix
 
 ```python
 from agentshield_sdk import AgentShield
@@ -234,7 +263,7 @@ editor  allow allow deny
 admin   allow allow allow
 ```
 
-### Prove tenant isolation holds for every role
+#### Prove tenant isolation holds for every role
 
 ```python
 from agentshield_sdk import AgentShield
@@ -246,7 +275,7 @@ for role in ["reader", "editor", "admin"]:
 print("No role can cross tenants.")
 ```
 
-### Turn a rule into a regression test
+#### Turn a rule into a regression test
 
 ```python
 # tests/test_my_policy.py
@@ -269,7 +298,7 @@ def test_role_rules(role, tool, expected):
 
 Change a policy, rerun the tests, and see exactly which decisions moved before anything ships.
 
-### Put it in front of an agent loop (pattern sketch)
+#### Put it in front of an agent loop (pattern sketch)
 
 This is a pattern to adapt, not a drop-in gateway. `run_tool` and the proposal fields stand in for your own code.
 
@@ -311,7 +340,7 @@ Install the full project dependencies from `requirements.txt` for the complete s
 
 ---
 
-##  How it works
+###  How it works
 
 ```mermaid
 flowchart TD
@@ -327,7 +356,7 @@ flowchart TD
 
 **Trust boundary:** the model proposes; the policy engine decides. Text from the model, or hidden in a ticket, cannot grant a role or change who owns a record. The public website uses a simpler local path and does **not** call OCI Generative AI on every click.
 
-### What each layer does
+#### What each layer does
 
 | Layer | Job |
 | --- | --- |
@@ -339,7 +368,7 @@ flowchart TD
 
 ---
 
-## Evaluation & evidence
+### Evaluation & evidence
 
 Keep **synthetic replay** and **live model** results separate:
 
@@ -350,7 +379,7 @@ Keep **synthetic replay** and **live model** results separate:
 | Live prompt-injection metric | **0** injected instructions followed in the reported run | Immunity to all injection strategies |
 | Reported policy p95 latency | **0.083 ms** in a local evaluation | End-to-end cloud request latency |
 
-### How to read the metrics
+#### How to read the metrics
 
 | Metric | In plain words |
 | --- | --- |
@@ -401,7 +430,7 @@ Load a replay or live results file to inspect proposals, decisions and blocked a
 
 ---
 
-## 🧱 Repository map
+### 🧱 Repository map
 
 ```text
 agentshield/
@@ -423,7 +452,7 @@ agentshield/
 
 ---
 
-##  Publish a live demo
+###  Publish a live demo
 
 The public demo is intentionally independent of Oracle and OCI secrets.
 
@@ -455,7 +484,7 @@ See [DEPLOY.md](DEPLOY.md) for details. The public container must never contain 
 
 ---
 
-##  Scope & limitations
+###  Scope & limitations
 
 - A **portfolio/research prototype**, not a security certification or production-ready access-control service.
 - The public demo trusts user-selected roles **only because the data is synthetic**. In production, identity and tenancy must come from a trusted backend.
@@ -465,7 +494,7 @@ See [DEPLOY.md](DEPLOY.md) for details. The public container must never contain 
 - The demo's in-process rate limiting is best-effort, not production abuse control.
 - The business scenarios above are illustrations of the pattern, not shipped integrations.
 
-##  Roadmap
+###  Roadmap
 
 - [x] OCI model integration and strict tool proposal parsing
 - [x] Deterministic role and tenant authorization
