@@ -4,7 +4,7 @@
    To leave your own browser out of the count, open the page once with #skip-count. */
 (function () {
   'use strict';
-  const SITE_CODE = ''; // the "xyz" in https://xyz.goatcounter.com; empty turns counting off
+  const SITE_CODE = 'agentshield-bhavya'; // the "xyz" in https://xyz.goatcounter.com; empty turns counting off
 
   if (location.hash === '#skip-count') {
     try { localStorage.setItem('skip-count', '1'); } catch { /* storage is off */ }
